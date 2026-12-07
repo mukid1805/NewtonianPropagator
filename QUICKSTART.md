@@ -64,6 +64,26 @@ Ran 40 tests in 2.960s
 
 OK
 ```
+
+
+> The optional NASA GMAT cross-validation suite: To run [`tests/test_gmat_validation.py`](./tests/test_gmat_validation.py), 
+set the `GMAT_ROOT` environment variable to your local GMAT installation directory,
+then reopen your terminal before running `python -m unittest discover tests`.
+
+**Windows (PowerShell):**
+
+```bash
+[Environment]::SetEnvironmentVariable("GMAT_ROOT", "D:\GMAT\R2026a", "User")
+```
+
+**Linux / macOS:**
+
+```bash
+export GMAT_ROOT=~/GMAT/R2026a
+```
+
+*When `GMAT_ROOT` is unset (such as in CI pipelines), `unittest` skips the GMAT benchmark automatically.*
+
 To check and verify the resolved dynamic version from Git metadata using `setuptools_scm`, run the CLI command:
 
 ```bash

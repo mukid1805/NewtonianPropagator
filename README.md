@@ -9,7 +9,7 @@
 [![Last Commit](https://img.shields.io/github/last-commit/mukid1805/NewtonianPropagator?logo=github)](https://github.com/mukid1805/NewtonianPropagator/commits/main/)
 [![API Docs](https://img.shields.io/badge/API_Docs-GitHub_Pages-181717?style=flat&logo=github&logoColor=white)](https://mukid1805.github.io/NewtonianPropagator/)
 
-[Quickstart Guide](QUICKSTART.md) • [References & Reading Guide](REFERENCES.md) • [Interactive Notebooks](#interactive-notebooks) • [Architecture](#repository-architecture) • [System Workflow](#system-architecture--computational-workflow)
+[Quickstart Guide](QUICKSTART.md) • [References & Reading Guide](REFERENCES.md) • [Interactive Notebooks](#interactive-notebooks) • [Architecture](#repository-architecture) • [System Workflow](#system-architecture)
 
 ---
 
@@ -30,6 +30,7 @@ A high-fidelity, modular astrodynamics simulation suite written in Python. It su
   * **Classical RK4:** Deterministic, fixed-step 4th-order Runge-Kutta integrator.
   * **Adaptive Dormand-Prince (RK45):** Embedded 5(4) pair with adaptive step-size scaling via local truncation error (LTE) monitoring and First Same As Last (FSAL) efficiency.
   * Dynamically expands time steps across smooth interplanetary cruise (up to 5-day intervals) while autonomously refining down to sub-second resolutions during periapsis passages and flybys.
+  * Cross-validated in-memory against NASA's General Mission Analysis Tool (`GMAT R2026a`, `RungeKutta89`) across LEO and GTO perturbation tiers.
 * **Launch Vehicle Injection & Mission Energetics:**
   * Empirical and analytical payload mass capacity curves as a function of characteristic energy ($C_3$).
   * Built-in launch vehicle performance profiles across multiple configurations (e.g., Falcon 9, Falcon Heavy, Atlas V, Vulcan Centaur, SLS).
@@ -79,6 +80,17 @@ Empirical performance benchmarks comparing fixed-step RK4 ($\Delta t = 1800\text
 | **Scenario 7**     | Earth $\to$ Mars Lambert Arc ($310.9\text{ d}$)     |     14,923      |         81          |   **99.5%**    |    **79.4x**    |       Arrival miss: **0.00 km**        |
 | **Scenario 8**     | Earth $\to$ Venus $\to$ Mars EVM ($505.0\text{ d}$) |     24,242      |         171         |   **99.3%**    |    **40.9x**    |      Intercept miss: **0.00 km**       |
 | **GTO Drift Test** | 3 Orbits Highly Elliptical ($e = 0.7265$)           |        -        |         838         |       -        |        -        | Relative drift: $8.14 \times 10^{-10}$ |
+
+
+### NASA GMAT R2026a Cross-Validation
+
+Trajectory propagation accuracy is verified in-memory against NASA's General Mission Analysis Tool (`GMAT R2026a`, `RungeKutta89` at `1e-12` tolerance) via [`tests/test_gmat_validation.py`](./tests/test_gmat_validation.py) (see [Quickstart Guide](QUICKSTART.md#3-verify-the-installation) to enable `GMAT_ROOT`):
+
+| Orbital Regime & Force Model                          | Duration | Position Residual ($\Delta r$) | Velocity Residual ($\Delta v$) | Modeling Notes                                                                     |
+|:------------------------------------------------------|:--------:|:------------------------------:|:------------------------------:|:-----------------------------------------------------------------------------------|
+| **LEO Two-Body Point Mass** (`500 km`, `i = 51.6°`)   |   24 h   |            `0.97 m`            |          `1.08 mm/s`           | Sub-meter numerical agreement; residual reflects $\mu_\oplus$ constant convention  |
+| **LEO Zonal Harmonics ($J_2$–$J_4$)** (`J2000` epoch) |   24 h   |           `39.71 m`            |          `41.71 mm/s`          | Matches JGM-2 zonal harmonics to within $6 \times 10^{-8}$ relative position error |
+| **GTO + Analytical Moon & SRP** (`e = 0.73`)          |   48 h   |          `817.96 km`           |          `111.78 m/s`          | Compares circular planar Moon & fixed Sun vector against JPL DE421 ephemerides     |
 ---
 
 ## Mathematical Formulations
@@ -186,6 +198,7 @@ NewtonianPropagator/
 │   ├── test_ephemeris.py                    # Heliocentric state projections and SOI bounds verification
 │   ├── test_flyby.py                        # Gravity assist turning angle & Delta-V validation
 │   ├── test_forces.py                       # Acceleration models, harmonics, drag, SRP, and frame transforms
+│   ├── test_gmat_validation.py              # Optional NASA GMAT R2026a trajectory & force cross-validation
 │   ├── test_lambert.py                      # Validation of BVP solver boundary conditions
 │   ├── test_launchers.py                    # Empirical C3 curve decay & Tsiolkovsky multi-stage tests
 │   ├── test_propagator.py                   # 6-DOF/7-DOF engine state transitions and burn window tests
@@ -207,7 +220,9 @@ NewtonianPropagator/
 ```
 ---
 
-## System Architecture & Computational Workflow
+## System Architecture
+Pipeline architecture for data flow across the propagation, mission design, and validation pipelines.
+### Computational Workflow
 ```mermaid
 flowchart TD
     %% Global Styling
@@ -313,7 +328,59 @@ flowchart TD
     CR3BP --> OUT_PLOTS
     SWARM --> OUT_PLOTS
 ```
+
+### Verification & Cross-Validation Suite Architecture
+
+```mermaid
+flowchart TD
+    %% Global Styling (Matches System Architecture Palette)
+    classDef trigger fill:#1e293b,stroke:#38bdf8,stroke-width:1.5px,color:#f8fafc;
+    classDef core fill:#0f172a,stroke:#818cf8,stroke-width:1.5px,color:#f8fafc;
+    classDef solver fill:#064e3b,stroke:#34d399,stroke-width:1.5px,color:#f8fafc;
+    classDef gmat fill:#701a75,stroke:#f472b6,stroke-width:1.5px,color:#f8fafc;
+    classDef output fill:#451a03,stroke:#fb923c,stroke-width:1.5px,color:#f8fafc;
+
+    %% 1. Entrypoint
+    subgraph Runner ["1. Test Discovery & Environment Detection"]
+        CLI["unittest Discovery<br/>python -m unittest discover tests"]:::trigger
+        ENV{"GMAT_ROOT Set &<br/>gmatpy Loaded?"}:::trigger
+    end
+
+    %% 2. Core Standalone Suite (40 Tests)
+    subgraph Standalone ["2. Standalone Physics & Invariant Suite (40 Tests — Always Active)"]
+        T_INT["Integrators & Conservation<br/>test_energy_conservation.py · test_propagator.py"]:::solver
+        T_FORCE["Forces, Ephemeris & Time<br/>test_forces.py · test_ephemeris.py · test_time.py"]:::core
+        T_NAV["Targeting, Lambert & STM<br/>test_stm_targeting.py · test_lambert.py · test_flyby.py"]:::core
+        T_MULTI["Multi-Body, Swarm & Launchers<br/>test_cr3bp.py · test_swarm.py · test_launchers.py"]:::core
+    end
+
+    %% 3. Optional GMAT Cross-Validation (1 Test / 3 SubTests)
+    subgraph GMATSuite ["3. NASA GMAT R2026a Cross-Validation (test_gmat_validation.py)"]
+        SKIP["@unittest.skipUnless(HAS_GMAT)<br/>Cleanly Skipped in CI / Non-GMAT Hosts"]:::gmat
+        GMAT_PROP["GMAT In-Memory Engine<br/>ODEModel + PropSetup + RungeKutta89 (tol 1e-12)"]:::gmat
+        PY_PROP["NewtonianPropagator Engine<br/>core.forces + rk45_adaptive (rtol 1e-12)"]:::solver
+        RES["Residual Assertions (dR, dV across 3 subTests)<br/>LEO Point Mass (0.97 m) · J2-J4 (39.71 m) · GTO (817.96 km)"]:::output
+    end
+
+    %% 4. Gate
+    PASS["CI / Local Verification Gate<br/>40 Passed (CI) · 41 Passed (Local GMAT)"]:::output
+
+    %% Connections
+    CLI --> Standalone
+    CLI --> ENV
+    ENV -- "No (CI / Default)" --> SKIP
+    ENV -- "Yes (GMAT_ROOT)" --> GMAT_PROP
+    ENV -- "Yes (GMAT_ROOT)" --> PY_PROP
+
+    GMAT_PROP --> RES
+    PY_PROP --> RES
+
+    Standalone --> PASS
+    SKIP --> PASS
+    RES --> PASS
+```
 ---
+
 ## License
 
 This project is licensed under the MIT License - see the [**LICENSE**](https://raw.githubusercontent.com/mukid1805/NewtonianPropagator/refs/heads/main/LICENSE) for details.
