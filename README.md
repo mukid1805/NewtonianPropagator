@@ -89,7 +89,7 @@ Trajectory propagation accuracy is verified in-memory against NASA's General Mis
 | Orbital Regime & Force Model                          | Duration | Position Residual ($\Delta r$) | Velocity Residual ($\Delta v$) | Modeling Notes                                                                     |
 |:------------------------------------------------------|:--------:|:------------------------------:|:------------------------------:|:-----------------------------------------------------------------------------------|
 | **LEO Two-Body Point Mass** (`500 km`, `i = 51.6°`)   |   24 h   |            `0.97 m`            |          `1.08 mm/s`           | Sub-meter numerical agreement; residual reflects $\mu_\oplus$ constant convention  |
-| **LEO Zonal Harmonics ($J_2$–$J_4$)** (`J2000` epoch) |   24 h   |           `39.71 m`            |          `41.71 mm/s`          | Matches JGM-2 zonal harmonics to within $6 \times 10^{-8}$ relative position error |
+| **LEO Zonal Harmonics ($J_2$– $J_4$)** (`J2000` epoch) |   24 h   |           `39.71 m`            |          `41.71 mm/s`          | Matches JGM-2 zonal harmonics to within $6 \times 10^{-8}$ relative position error |
 | **GTO + Analytical Moon & SRP** (`e = 0.73`)          |   48 h   |          `817.96 km`           |          `111.78 m/s`          | Compares circular planar Moon & fixed Sun vector against JPL DE421 ephemerides     |
 ---
 
